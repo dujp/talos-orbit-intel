@@ -431,8 +431,24 @@ fn dispatch(op: &str, job_id: &str, p: &Value, cancel: &Arc<AtomicBool>) -> Engi
             }
         }
         "disk-scan" => {
+            static DISK_CACHE: std::sync::OnceLock<std::sync::Mutex<Option<talos_disk::tree_cache::DiskCache>>> = std::sync::OnceLock::new();
             let path = p.get("path").and_then(|v| v.as_str()).map(String::from).unwrap_or_else(|| home.to_string_lossy().into_owned());
-            talos_disk::scan_directory_with_protected(&path, &cfg.custom_protected_paths, cancel).map(|r| ok(json!(r))).unwrap_or_else(|e| err("DISK_SCAN", e.to_string()))
+            let force_refresh = p.get("forceRefresh").and_then(Value::as_bool).unwrap_or(false);
+            let cache_only = p.get("cacheOnly").and_then(Value::as_bool).unwrap_or(false);
+            let lock = DISK_CACHE.get_or_init(|| std::sync::Mutex::new(None));
+            let mut guard = lock.lock().unwrap_or_else(|e| e.into_inner());
+            let cache = guard.get_or_insert_with(|| talos_disk::tree_cache::DiskCache::load(&home));
+            talos_disk::tree_cache::handle_disk_scan_cached(
+                &path,
+                &cfg.custom_protected_paths,
+                &home,
+                force_refresh,
+                cache_only,
+                cache,
+                cancel,
+            )
+            .map(|r| ok(json!(r)))
+            .unwrap_or_else(|e| err("DISK_SCAN", e.to_string()))
         }
         "disk-trash-plan" => {
             let root = p.get("root").and_then(|v| v.as_str()).unwrap_or("");

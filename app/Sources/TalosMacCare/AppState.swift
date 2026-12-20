@@ -466,7 +466,7 @@ final class AppState: ObservableObject {
                 selectedArtifactIds.removeAll()
                 selectedOrphanIds.removeAll()
                 selectedAppPaths.removeAll()
-                artifactsPlan = nil; diskResult = nil
+                artifactsPlan = nil; diskCache.removeAll(); diskResult = nil
                 aiEcosystem.reset()
                 insights.invalidateCopies()
                 if insights.job != nil { stopInsight() }
@@ -481,29 +481,86 @@ final class AppState: ObservableObject {
     }
 
     // 3. 磁盘旭日轮盘 & 构建产物
-    func scanDisk(path: String? = nil) {
+    private var diskCache: [String: DiskScanResult] = [:]
+
+    func loadCachedDiskIfAvailable() {
+        guard diskResult == nil, !isScanningDisk else { return }
+        let target = diskPath
+        let jobId = "disk-cache-\(UUID().uuidString.prefix(8))"
+        diskScanJobId = jobId
+        Task {
+            defer { if diskScanJobId == jobId { diskScanJobId = nil } }
+            do {
+                let res: DiskScanResult = try await engine.run(
+                    operation: "disk-scan",
+                    jobId: jobId,
+                    payload: ["path": target, "cacheOnly": true, "forceRefresh": false]
+                )
+                if diskScanJobId == jobId, !res.cancelled, res.cacheMiss != true {
+                    diskCache[target] = res
+                    diskResult = res
+                }
+            } catch {}
+        }
+    }
+
+    func navigateDisk(to path: String) {
+        if let old = diskScanJobId { engine.cancelJob(id: old); diskScanJobId = nil; isScanningDisk = false }
+        diskPath = path
+        selectedDiskPaths.removeAll()
+        bannerError = nil
+        if diskTrail.last != path {
+            if let idx = diskTrail.firstIndex(of: path) {
+                diskTrail = Array(diskTrail.prefix(through: idx))
+            } else {
+                diskTrail.append(path)
+            }
+        }
+        if let cached = diskCache[path] {
+            diskResult = cached
+            return
+        }
+        runDiskScan(target: path, forceRefresh: false)
+    }
+
+    func scanDisk(path: String? = nil, forceRefresh: Bool = true) {
         let target = path ?? diskPath
+        if forceRefresh {
+            let prefix = target == "/" ? "/" : target + "/"
+            diskCache = diskCache.filter { k, _ in k != target && !k.hasPrefix(prefix) }
+        }
+        if diskTrail.last != target {
+            if let idx = diskTrail.firstIndex(of: target) { diskTrail = Array(diskTrail.prefix(through: idx)) } else { diskTrail.append(target) }
+        }
+        runDiskScan(target: target, forceRefresh: forceRefresh)
+    }
+
+    private func runDiskScan(target: String, forceRefresh: Bool) {
         if let old = diskScanJobId { engine.cancelJob(id: old) }
         let jobId = "disk-\(UUID().uuidString.prefix(8))"
         diskResult = nil
         diskScanJobId = jobId; diskPath = target; selectedDiskPaths.removeAll(); isScanningDisk = true; bannerError = nil
-        if diskTrail.last != target {
-            if let idx = diskTrail.firstIndex(of: target) { diskTrail = Array(diskTrail.prefix(through: idx)) } else { diskTrail.append(target) }
-        }
         Task {
             defer { if diskScanJobId == jobId { isScanningDisk = false; diskScanJobId = nil } }
             do {
-                let res: DiskScanResult = try await engine.run(operation: "disk-scan", jobId: jobId, payload: ["path": target])
-                if diskScanJobId == jobId && !res.cancelled { diskResult = res }
+                let res: DiskScanResult = try await engine.run(
+                    operation: "disk-scan",
+                    jobId: jobId,
+                    payload: ["path": target, "forceRefresh": forceRefresh, "cacheOnly": false]
+                )
+                if diskScanJobId == jobId && !res.cancelled {
+                    diskCache[target] = res
+                    diskResult = res
+                }
             } catch EngineClientError.cancelled { return }
             catch { if diskScanJobId == jobId { bannerError = error.localizedDescription } }
         }
     }
-    func goUpDiskDirectory() { guard diskTrail.count > 1 else { return }; diskTrail.removeLast(); if let p = diskTrail.last { scanDisk(path: p) } }
+    func goUpDiskDirectory() { guard diskTrail.count > 1 else { return }; diskTrail.removeLast(); if let p = diskTrail.last { navigateDisk(to: p) } }
     func cancelDiskScan() { if let j = diskScanJobId { engine.cancelJob(id: j); diskResult = nil; isScanningDisk = false; diskScanJobId = nil } }
     func chooseDiskDirectory() {
         let p = NSOpenPanel(); p.canChooseDirectories = true; p.canChooseFiles = false; p.prompt = "分析此目录"
-        if p.runModal() == .OK, let u = p.url { diskTrail = [u.path]; scanDisk(path: u.path) }
+        if p.runModal() == .OK, let u = p.url { diskTrail = [u.path]; navigateDisk(to: u.path) }
     }
     func prepareDiskTrashConfirm() {
         guard !isScanningDisk, let result = diskResult, !result.cancelled else { return }
@@ -647,7 +704,7 @@ final class AppState: ObservableObject {
                     if selectedPage == .insights && insights.tab == .copies { runInsight() }
                 case "clean": scanClean()
                 case "build-artifacts": scanBuildArtifacts()
-                case "disk-trash": selectedDiskPaths.removeAll(); scanDisk(path: diskPath)
+                case "disk-trash": selectedDiskPaths.removeAll(); scanDisk(path: diskPath, forceRefresh: true)
                 case "uninstall": selectedAppPaths.removeAll(); loadInstalledApps()
                 case "orphans": selectedOrphanIds.removeAll(); scanOrphans()
                 case "app-update": scanAppUpdates(); loadDevTools()

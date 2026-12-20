@@ -19,6 +19,8 @@ struct DiskView: View {
         .onChange(of: state.diskMode, initial: true) { _, mode in
             if mode == .artifacts && state.artifactsPlan == nil && !state.isScanningArtifacts {
                 state.scanBuildArtifacts()
+            } else if mode == .sunburst && state.diskResult == nil && !state.isScanningDisk {
+                state.loadCachedDiskIfAvailable()
             }
         }
         .onChange(of: state.diskScanJobId) { hoveredSliceId = nil }
@@ -50,9 +52,34 @@ struct DiskView: View {
         }
     }
 
+    private func diskSubtitle(_ result: DiskScanResult) -> String {
+        let base = "已统计 \(result.totalFiles) 个文件"
+        if let ts = result.scannedAt, let formatted = Self.formatSnapshotTime(ts) {
+            return "\(base) · 快照 \(formatted) · 点按目录或扇区快速切换"
+        }
+        return "\(base) · 点按目录或对应扇区进入下一级"
+    }
+
+    private static let isoParser: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return f
+    }()
+    private static let isoFallback = ISO8601DateFormatter()
+    private static let displayTimeFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "MM-dd HH:mm"
+        return f
+    }()
+
+    private static func formatSnapshotTime(_ raw: String) -> String? {
+        guard let date = isoParser.date(from: raw) ?? isoFallback.date(from: raw) else { return nil }
+        return displayTimeFormatter.string(from: date)
+    }
+
     @ViewBuilder
     private func disk(_ t: TalosTheme) -> some View {
-        let subtitle = state.diskResult.map { "已统计 \($0.totalFiles) 个文件 · 点按目录或对应扇区进入下一级" }
+        let subtitle = state.diskResult.map(diskSubtitle)
         OrbitPageHeader(title: DiskSubMode.sunburst.title, subtitle: subtitle ?? "选择目录，按实际占用查看文件和文件夹。", theme: t) {
             Button("查重") { state.openInsight(.copies, path: state.diskPath) }
             Button { state.chooseDiskDirectory() } label: {
@@ -62,9 +89,9 @@ struct DiskView: View {
             if state.isScanningDisk {
                 Button("停止扫描") { state.cancelDiskScan() }
             } else if state.diskResult != nil {
-                Button { state.scanDisk() } label: { Label("重新扫描", systemImage: "arrow.clockwise") }
+                Button { state.scanDisk(forceRefresh: true) } label: { Label("重新扫描", systemImage: "arrow.clockwise") }
             } else {
-                Button("扫描目录") { state.scanDisk() }.buttonStyle(OrbitPrimaryButton(theme: t))
+                Button("扫描目录") { state.scanDisk(forceRefresh: true) }.buttonStyle(OrbitPrimaryButton(theme: t))
             }
         }
         VStack(spacing: 0) {
@@ -73,6 +100,12 @@ struct DiskView: View {
             if state.isScanningDisk {
                 StoragePlaceholder(title: "正在统计文件和目录占用…", scanning: true, theme: t)
             } else if let result = state.diskResult, !result.cancelled, matchesDirectory(result.rootPath) {
+                if result.missingOnDisk == true {
+                    Label("该目录在磁盘上已不存在（当前显示历史快照），点击「重新扫描」可同步最新状态。", systemImage: "clock.arrow.circlepath")
+                        .font(.system(size: 13)).foregroundStyle(t.attention)
+                        .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+                        .background(t.attentionSurface)
+                }
                 if result.permissionGaps > 0 {
                     Label("\(result.permissionGaps) 处无法读取，统计可能不完整。请检查目录访问权限。", systemImage: "exclamationmark.triangle")
                         .font(.system(size: 13)).foregroundStyle(t.attention)
@@ -123,7 +156,7 @@ struct DiskView: View {
                                 Text(directoryName(path)).fontWeight(.semibold).foregroundStyle(t.textPrimary)
                                     .id(path)
                             } else {
-                                Button(directoryName(path)) { state.scanDisk(path: path) }
+                                Button(directoryName(path)) { state.navigateDisk(to: path) }
                                     .buttonStyle(.plain).foregroundStyle(t.accent)
                                     .disabled(state.isScanningDisk)
                             }
@@ -169,7 +202,7 @@ struct DiskView: View {
                     centerTitle: directoryName(result.rootPath), centerBytes: formatBytes(result.totalBytes),
                     canGoUp: state.diskTrail.count > 1, slices: slices, hoveredId: $hoveredSliceId,
                     onCenterTap: state.goUpDiskDirectory,
-                    onSliceTap: { if $0.isDir { state.scanDisk(path: $0.path) } }, theme: t
+                    onSliceTap: { if $0.isDir { state.navigateDisk(to: $0.path) } }, theme: t
                 )
                 .padding(12)
                 VStack(spacing: 4) {
@@ -228,7 +261,7 @@ struct DiskView: View {
                 .accessibilityHidden(true)
             Group {
                 if entry.isDir {
-                    Button { state.scanDisk(path: entry.path) } label: {
+                    Button { state.navigateDisk(to: entry.path) } label: {
                         HStack(spacing: 4) {
                             Text(entry.name).lineLimit(1).truncationMode(.middle)
                             Image(systemName: "chevron.right").font(.system(size: 12)).foregroundStyle(t.textTertiary)

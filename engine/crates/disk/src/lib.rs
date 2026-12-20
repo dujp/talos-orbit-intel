@@ -1,6 +1,7 @@
 //! 目录扫描按卷记账。跨一级子目录的硬链接、克隆块统一归并。
 pub mod artifacts;
 pub mod duplicates;
+pub mod tree_cache;
 pub use talos_security::space;
 
 use jwalk::WalkDir;
@@ -58,6 +59,14 @@ pub struct DiskScanResult {
     pub total_shared_bytes: u64,
     pub total_unknown_bytes: u64,
     pub hard_link_duplicates: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scanned_at: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from_cache: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cache_miss: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub missing_on_disk: Option<bool>,
 }
 
 pub(crate) fn user_home() -> PathBuf {

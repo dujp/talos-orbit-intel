@@ -139,7 +139,7 @@ struct MonitorSample: Identifiable {
 }
 
 struct DiskEntry: Decodable, Identifiable { let id, name, path: String; let isDir, protected: Bool; let bytes, fileCount, permissionGaps: UInt64; let percentOfParent: Double; let protectedReason: String?; var exclusiveBytes, sharedBytes, allocatedBytes, logicalBytes, unknownBytes, hardLinkDuplicates: UInt64? }
-struct DiskScanResult: Decodable { let rootPath, accountingNote: String; let totalBytes, totalFiles, permissionGaps: UInt64; let gapSamples: [String]; let entries: [DiskEntry]; let cancelled: Bool; var totalExclusiveBytes, totalSharedBytes, totalAllocatedBytes, totalLogicalBytes, totalUnknownBytes, hardLinkDuplicates: UInt64? }
+struct DiskScanResult: Decodable { let rootPath, accountingNote: String; let totalBytes, totalFiles, permissionGaps: UInt64; let gapSamples: [String]; let entries: [DiskEntry]; let cancelled: Bool; var totalExclusiveBytes, totalSharedBytes, totalAllocatedBytes, totalLogicalBytes, totalUnknownBytes, hardLinkDuplicates: UInt64?; var scannedAt: String?; var fromCache, cacheMiss, missingOnDisk: Bool? }
 
 struct InstalledApp: Decodable, Identifiable { let id, name, bundleId, version, path: String; let bytes: UInt64; let running, protected: Bool; let protectedReason: String? }
 struct AppsListPayload: Decodable { let apps: [InstalledApp] }
