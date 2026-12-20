@@ -26,7 +26,8 @@ if [[ -z "${ENGINE_VERSION}" || "${ENGINE_VERSION}" != "${VERSION}" ]]; then
     exit 1
 fi
 APP_BUNDLE="${DIST_DIR}/TALOS Orbit.app"
-ZIP_NAME="TALOS-Orbit-${VERSION}-arm64.zip"
+ARCH="$(uname -m)"
+ZIP_NAME="TALOS-Orbit-${VERSION}-${ARCH}.zip"
 ZIP_PATH="${DIST_DIR}/${ZIP_NAME}"
 SHA_PATH="${ZIP_PATH}.sha256"
 CASK_FILE="${ROOT_DIR}/Casks/talos-orbit.rb"

@@ -1,8 +1,16 @@
-# TALOS Orbit
+# TALOS Orbit (Intel x86_64 适配版)
 
-面向 Apple Silicon Mac 的原生系统监测与存储管理工具。查看哪些目录增长最快，区分可重建的缓存和需要保留的工作资料，在清理或去重前核对影响范围。
+> **Fork 说明**：本项目复刻自上游开源项目 [Hanhan758/talos-orbit](https://github.com/Hanhan758/talos-orbit)（v2.5.1），针对 **Intel 芯片 Mac（`x86_64`）** 进行了原生编译与适配，保留原项目的全部功能、界面设计与开源许可声明。
+>
+> - 原项目地址：<https://github.com/Hanhan758/talos-orbit>
+> - 本仓库适配内容：
+>   - 支持在 Intel (`x86_64`) Mac 上原生编译与运行 SwiftUI 客户端与 Rust 引擎（不再受限于 `arm64` / Apple Silicon）。
+>   - 界面架构标识自动识别 `x86_64` / `arm64`（在 Intel Mac 上显示 `Intel x86_64`）。
+>   - 打包脚本 `scripts/release-cask.sh` 按本机 `uname -m` 动态生成对应架构的归档包名。
 
-**macOS 14 及以上 · Apple Silicon · SwiftUI + Rust**
+面向 macOS（支持 Intel x86_64 与 Apple Silicon）的原生系统监测与存储管理工具。查看哪些目录增长最快，区分可重建的缓存和需要保留的工作资料，在清理或去重前核对影响范围。
+
+**macOS 14 及以上 · Intel (x86_64) / Apple Silicon · SwiftUI + Rust**
 
 [下载 v2.5.1（arm64 ZIP）](https://github.com/Hanhan758/talos-orbit/releases/download/v2.5.1/TALOS-Orbit-2.5.1-arm64.zip) · [SHA-256 校验文件](https://github.com/Hanhan758/talos-orbit/releases/download/v2.5.1/TALOS-Orbit-2.5.1-arm64.zip.sha256) · [发行说明](https://github.com/Hanhan758/talos-orbit/releases/tag/v2.5.1) · [安装与升级](#安装与升级) · [终端命令](#终端命令) · [许可](#许可)
 
@@ -211,9 +219,9 @@ orbit mcp                # 启动零落盘只读 MCP stdio 服务
 "/Applications/TALOS Orbit.app/Contents/Resources/Tools/talos-orbit-engine" status --human
 ```
 
-## 从源码构建
+## 从源码构建（Intel x86_64 / Apple Silicon）
 
-在 Apple Silicon Mac 上准备 Swift 6 工具链（推荐 Xcode 26）、macOS SDK 和支持 Rust 2024 edition 的工具链。进入仓库根目录后运行以下命令。构建输出写到新的临时目录，不会覆盖现有安装。
+准备 Swift 6 工具链（推荐 Xcode 26）、macOS SDK 和支持 Rust 2024 edition 的工具链。进入仓库根目录后运行以下命令。构建输出写到新的临时目录，不会覆盖现有安装。
 
 ```sh
 (cd engine && cargo test --locked)

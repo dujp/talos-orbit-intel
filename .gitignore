@@ -1,5 +1,6 @@
 # Build artifacts
 engine/target/
 app/.build/
+dist/
 .DS_Store
 *.swp

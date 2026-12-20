@@ -385,7 +385,13 @@ struct SettingsView: View {
                         Text(version).foregroundStyle(t.textSecondary)
                     }
                     Spacer()
+                    #if arch(x86_64)
+                    Text("SwiftUI  ·  Rust  ·  Intel x86_64").foregroundStyle(t.textSecondary)
+                    #elseif arch(arm64)
                     Text("SwiftUI  ·  Rust  ·  Apple Silicon").foregroundStyle(t.textSecondary)
+                    #else
+                    Text("SwiftUI  ·  Rust  ·  macOS").foregroundStyle(t.textSecondary)
+                    #endif
                 }
             }
             .padding(24).frame(maxWidth: 1040)
