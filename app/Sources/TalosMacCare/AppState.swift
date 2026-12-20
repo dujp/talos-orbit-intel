@@ -481,6 +481,7 @@ final class AppState: ObservableObject {
     }
 
     // 3. 磁盘旭日轮盘 & 构建产物
+    @Published var diskProgress: ProgressEvent?
     private var diskCache: [String: DiskScanResult] = [:]
 
     func loadCachedDiskIfAvailable() {
@@ -539,17 +540,23 @@ final class AppState: ObservableObject {
         if let old = diskScanJobId { engine.cancelJob(id: old) }
         let jobId = "disk-\(UUID().uuidString.prefix(8))"
         diskResult = nil
+        diskProgress = nil
         diskScanJobId = jobId; diskPath = target; selectedDiskPaths.removeAll(); isScanningDisk = true; bannerError = nil
         Task {
-            defer { if diskScanJobId == jobId { isScanningDisk = false; diskScanJobId = nil } }
+            defer { if diskScanJobId == jobId { isScanningDisk = false; diskScanJobId = nil; diskProgress = nil } }
             do {
                 let res: DiskScanResult = try await engine.run(
                     operation: "disk-scan",
                     jobId: jobId,
-                    payload: ["path": target, "forceRefresh": forceRefresh, "cacheOnly": false]
+                    payload: ["path": target, "forceRefresh": forceRefresh, "cacheOnly": false],
+                    onProgress: { [weak self] ev in Task { @MainActor in self?.diskProgress = ev } }
                 )
                 if diskScanJobId == jobId && !res.cancelled {
-                    diskCache[target] = res
+                    if res.missingOnDisk == true {
+                        diskCache.removeValue(forKey: target)
+                    } else {
+                        diskCache[target] = res
+                    }
                     diskResult = res
                 }
             } catch EngineClientError.cancelled { return }

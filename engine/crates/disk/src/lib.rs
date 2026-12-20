@@ -269,14 +269,36 @@ pub fn scan_directory_with_protected(
         }
     }
     children.sort();
+    let total_children = children.len() as u64;
+    let done_children = std::sync::atomic::AtomicUsize::new(0);
     let parts: Vec<_> = children
         .par_iter()
         .map(|child| {
-            if cancelled.load(Ordering::Relaxed) {
+            let res = if cancelled.load(Ordering::Relaxed) {
                 None
             } else {
                 measure(child, m.dev(), &home, custom, cancelled)
+            };
+            let seq = done_children.fetch_add(1, Ordering::Relaxed) as u64 + 1;
+            if !cancelled.load(Ordering::Relaxed) {
+                let name = child
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                let ev = json!({
+                    "type": "progress",
+                    "jobId": "disk-scan",
+                    "phase": "scan",
+                    "timestamp": talos_protocol::now_iso8601(),
+                    "sequence": seq,
+                    "completed": seq,
+                    "total": total_children,
+                    "currentTitle": name,
+                    "message": format!("正在扫描目录 ({}/{}): {}", seq, total_children, name),
+                });
+                eprintln!("{}", ev);
             }
+            res
         })
         .collect();
     if cancelled.load(Ordering::Relaxed) {

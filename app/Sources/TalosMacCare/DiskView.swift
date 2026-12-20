@@ -98,7 +98,7 @@ struct DiskView: View {
             breadcrumb(t)
             Divider()
             if state.isScanningDisk {
-                StoragePlaceholder(title: "正在统计文件和目录占用…", scanning: true, theme: t)
+                StoragePlaceholder(title: state.diskProgress?.message ?? "正在统计文件和目录占用…", scanning: true, theme: t)
             } else if let result = state.diskResult, !result.cancelled, matchesDirectory(result.rootPath) {
                 if result.missingOnDisk == true {
                     Label("该目录在磁盘上已不存在（当前显示历史快照），点击「重新扫描」可同步最新状态。", systemImage: "clock.arrow.circlepath")
